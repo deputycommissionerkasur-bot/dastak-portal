@@ -1,0 +1,13 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap");
+
+@import "tailwindcss";
+
+html[lang="ur"],
+[lang="ur"] {
+  font-family: "Noto Nastaliq Urdu", serif;
+}
+
+html[lang="en"],
+[lang="en"] {
+  font-family: Arial, sans-serif;
+}
