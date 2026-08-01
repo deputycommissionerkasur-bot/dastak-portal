@@ -101,7 +101,28 @@ async function sendInvitation() {
     alert(error.message);
     return;
   }
+const { error: functionError } = await supabase.functions.invoke(
+  "resend-email",
+  {
+    body: {
+      email: inviteEmail,
+      role: inviteRole,
+      department: inviteDepartment,
+      token: token,
+    },
+  }
+);
 
+if (functionError) {
+  console.error("Function Error:", functionError);
+
+  alert(
+    "Invitation saved but email failed.\n\n" +
+    JSON.stringify(functionError, null, 2)
+  );
+
+  return;
+}
   alert("Invitation created successfully.");
 
   setInviteEmail("");

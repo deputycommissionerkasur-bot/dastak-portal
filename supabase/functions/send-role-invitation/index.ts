@@ -1,30 +1,48 @@
-import "@supabase/functions-js/edge-runtime.d.ts";
-import { Resend } from "resend";
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { Resend } from "npm:resend";
 
-const resend = new Resend(Deno.env.get("resend_api_key")!);
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+const resend = new Resend(RESEND_API_KEY);
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
   try {
-    const {
-      email,
-      role,
-      department,
-      token,
-    } = await req.json();
+    if (!RESEND_API_KEY) {
+      console.error("RESEND_API_KEY secret is missing.");
+      return new Response(
+        JSON.stringify({ success: false, error: "Server email config missing: RESEND_API_KEY not set." }),
+        { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
 
-    // TODO: Apna actual frontend URL yahan lagana
-    const baseUrl = "https://YOUR-DOMAIN.com";
+    const { email, role, department, token } = await req.json();
 
+    if (!email || !token) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Missing email or token in request body." }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    const baseUrl = "https://dc-kasur.netlify.app";
     const acceptUrl = `${baseUrl}/accept-role?token=${token}`;
     const rejectUrl = `${baseUrl}/reject-role?token=${token}`;
 
-    const { error } = await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from: "DC Kasur <onboarding@resend.dev>",
       to: email,
       subject: "Deputy Commissioner Kasur | Role Invitation",
-
       html: `
-      <div style="font-family:Arial,sans-serif;padding:30px">
+      <div style="font-family:Arial;padding:30px">
 
         <h2 style="color:#15803d">
           Deputy Commissioner Kasur
@@ -32,93 +50,54 @@ Deno.serve(async (req: Request) => {
 
         <p>You have been invited to join the DASTAK Portal.</p>
 
-        <table style="margin-top:20px">
-          <tr>
-            <td><strong>Role:</strong></td>
-            <td>${role}</td>
-          </tr>
+        <p><strong>Role:</strong> ${role}</p>
 
-          <tr>
-            <td><strong>Department:</strong></td>
-            <td>${department}</td>
-          </tr>
-        </table>
+        <p><strong>Department:</strong> ${department}</p>
 
-        <div style="margin-top:35px">
+        <br>
 
-          <a
-            href="${acceptUrl}"
-            style="
-              background:#15803d;
-              color:white;
-              padding:14px 24px;
-              text-decoration:none;
-              border-radius:8px;
-              margin-right:15px;
-              display:inline-block;
-            "
-          >
-            Accept Invitation
-          </a>
+        
+          href="${acceptUrl}"
+          style="background:#15803d;color:white;padding:12px 22px;border-radius:6px;text-decoration:none;margin-right:10px;"
+        >
+          Accept Invitation
+        </a>
 
-          <a
-            href="${rejectUrl}"
-            style="
-              background:#dc2626;
-              color:white;
-              padding:14px 24px;
-              text-decoration:none;
-              border-radius:8px;
-              display:inline-block;
-            "
-          >
-            Reject Invitation
-          </a>
-
-        </div>
+        
+          href="${rejectUrl}"
+          style="background:#dc2626;color:white;padding:12px 22px;border-radius:6px;text-decoration:none;"
+        >
+          Reject Invitation
+        </a>
 
       </div>
       `,
     });
 
     if (error) {
+      console.error("Resend API error:", JSON.stringify(error));
       return new Response(
-        JSON.stringify({
-          success: false,
-          error,
-        }),
-        {
-          status: 500,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        },
+        JSON.stringify({ success: false, error: error.message ?? JSON.stringify(error) }),
+        { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
 
     return new Response(
-      JSON.stringify({
-        success: true,
-        message: "Invitation sent successfully.",
-      }),
-      {
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
+      JSON.stringify({ success: true, id: data?.id }),
+      { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
+
   } catch (err) {
+    console.error(err);
     return new Response(
       JSON.stringify({
         success: false,
-        error: String(err),
+        error: err instanceof Error ? err.message : String(err),
       }),
       {
         status: 500,
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      }
     );
   }
 });
