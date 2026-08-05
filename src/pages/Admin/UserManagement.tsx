@@ -153,7 +153,55 @@ if (functionError) {
       alert(error.message);
       return;
     }
+async function assignRole() {
+  if (!selectedUser) return;
 
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      role: selectedRole,
+      department: selectedDepartment,
+    })
+    .eq("id", selectedUser.id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  alert("Role assigned successfully.");
+
+  setShowModal(false);
+
+  fetchUsers();
+}   // 👈 assignRole yahan khatam
+
+// 👇 YAHAN SE NAYA FUNCTION SHURU HOGA
+
+async function removeRole(userId: string) {
+  const confirmRemove = window.confirm(
+    "Are you sure you want to remove this user's role?"
+  );
+
+  if (!confirmRemove) return;
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      role: "citizen",
+      department: null,
+    })
+    .eq("id", userId);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  alert("Role removed successfully.");
+
+  fetchUsers();
+}
     alert("Role assigned successfully.");
 
     setShowModal(false);
@@ -327,6 +375,7 @@ if (functionError) {
                     >
                       Assign Role
                     </button>
+                    
 
                   </td>
 
