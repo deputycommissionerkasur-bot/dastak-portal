@@ -31,11 +31,13 @@ export default function UserManagement() {
   const [selectedRole, setSelectedRole] = useState("citizen");
 
   const [selectedDepartment, setSelectedDepartment] = useState("");
-const [inviteEmail, setInviteEmail] = useState("");
 
-const [inviteRole, setInviteRole] = useState("admin");
+  const [inviteEmail, setInviteEmail] = useState("");
 
-const [inviteDepartment, setInviteDepartment] = useState("");
+  const [inviteRole, setInviteRole] = useState("admin");
+
+  const [inviteDepartment, setInviteDepartment] = useState("");
+
   useEffect(() => {
     loadData();
   }, []);
@@ -78,66 +80,54 @@ const [inviteDepartment, setInviteDepartment] = useState("");
 
     setDepartments(data || []);
   }
-async function sendInvitation() {
+    async function sendInvitation() {
+    if (!inviteEmail) {
+      alert("Please enter user email.");
+      return;
+    }
 
-  if (!inviteEmail) {
-    alert("Enter user email.");
-    return;
+    const token = crypto.randomUUID();
+
+    const { error } = await supabase
+      .from("role_invitations")
+      .insert({
+        email: inviteEmail,
+        role: inviteRole,
+        department: inviteDepartment,
+        token,
+        status: "pending",
+      });
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    const { error: functionError } = await supabase.functions.invoke(
+      "resend-email",
+      {
+        body: {
+          email: inviteEmail,
+          role: inviteRole,
+          department: inviteDepartment,
+          token,
+        },
+      }
+    );
+
+    if (functionError) {
+      alert("Invitation saved but email could not be sent.");
+      console.error(functionError);
+      return;
+    }
+
+    alert("Invitation sent successfully.");
+
+    setInviteEmail("");
+    setInviteRole("admin");
+    setInviteDepartment("");
   }
 
-  const token = crypto.randomUUID();
-
-  const { error } = await supabase
-    .from("role_invitations")
-    .insert({
-      email: inviteEmail,
-      role: inviteRole,
-      department: inviteDepartment,
-      token: token,
-      status: "pending",
-    });
-
-  if (error) {
-    alert(error.message);
-    return;
-  }
-const { error: functionError } = await supabase.functions.invoke(
-  "resend-email",
-  {
-    body: {
-      email: inviteEmail,
-      role: inviteRole,
-      department: inviteDepartment,
-      token: token,
-    },
-  }
-);
-
-if (functionError) {
-  console.error("Function Error:", functionError);
-
-  alert(
-    "Invitation saved but email failed.\n\n" +
-    JSON.stringify(functionError, null, 2)
-  );
-
-  return;
-}
-  alert("Invitation created successfully.");
-
-  setInviteEmail("");
-
-  setInviteDepartment("");
-
-  setInviteRole("admin");
-}
-  const filteredUsers = users.filter((user) => {
-    const value =
-      `${user.full_name ?? ""} ${user.email ?? ""} ${user.phone ?? ""}`
-        .toLowerCase();
-
-    return value.includes(search.toLowerCase());
-  });
   async function assignRole() {
     if (!selectedUser) return;
 
@@ -153,55 +143,7 @@ if (functionError) {
       alert(error.message);
       return;
     }
-async function assignRole() {
-  if (!selectedUser) return;
 
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      role: selectedRole,
-      department: selectedDepartment,
-    })
-    .eq("id", selectedUser.id);
-
-  if (error) {
-    alert(error.message);
-    return;
-  }
-
-  alert("Role assigned successfully.");
-
-  setShowModal(false);
-
-  fetchUsers();
-}   // 👈 assignRole yahan khatam
-
-// 👇 YAHAN SE NAYA FUNCTION SHURU HOGA
-
-async function removeRole(userId: string) {
-  const confirmRemove = window.confirm(
-    "Are you sure you want to remove this user's role?"
-  );
-
-  if (!confirmRemove) return;
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      role: "citizen",
-      department: null,
-    })
-    .eq("id", userId);
-
-  if (error) {
-    alert(error.message);
-    return;
-  }
-
-  alert("Role removed successfully.");
-
-  fetchUsers();
-}
     alert("Role assigned successfully.");
 
     setShowModal(false);
@@ -209,75 +151,149 @@ async function removeRole(userId: string) {
     fetchUsers();
   }
 
-  return (
+  async function removeRole(userId: string) {
+    const ok = window.confirm(
+      "Are you sure you want to remove this user's role?"
+    );
+
+    if (!ok) return;
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        role: "citizen",
+        department: null,
+      })
+      .eq("id", userId);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    alert("Role removed successfully.");
+
+    fetchUsers();
+  }
+
+  async function toggleUserStatus(user: User) {
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        is_active: !user.is_active,
+      })
+      .eq("id", user.id);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    fetchUsers();
+  }
+
+  async function deleteUser(userId: string) {
+    const ok = window.confirm(
+      "Are you sure you want to permanently delete this user?"
+    );
+
+    if (!ok) return;
+
+    const { error } = await supabase
+      .from("profiles")
+      .delete()
+      .eq("id", userId);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    alert("User deleted successfully.");
+
+    fetchUsers();
+  }
+
+  const filteredUsers = users.filter((user) => {
+    const value =
+      `${user.full_name ?? ""} ${user.email ?? ""} ${user.phone ?? ""} ${user.role}`
+        .toLowerCase();
+
+    return value.includes(search.toLowerCase());
+  });
+    return (
     <>
       <div className="p-8">
-<div className="mb-8 rounded-xl bg-white p-6 shadow">
 
-  <h2 className="mb-5 text-2xl font-bold text-green-700">
-    Send Role Invitation
-  </h2>
+        {/* Invitation Section */}
 
-  <input
-    type="email"
-    placeholder="Enter User Email"
-    value={inviteEmail}
-    onChange={(e) => setInviteEmail(e.target.value)}
-    className="mb-4 w-full rounded-lg border p-3"
-  />
+        <div className="mb-8 rounded-xl bg-white p-6 shadow">
 
-  <select
-    value={inviteRole}
-    onChange={(e) => setInviteRole(e.target.value)}
-    className="mb-4 w-full rounded-lg border p-3"
-  >
-    <option value="admin">Admin</option>
-    <option value="handler">Handler</option>
-    <option value="super_admin">Super Admin</option>
-  </select>
+          <h2 className="mb-5 text-2xl font-bold text-green-700">
+            Send Role Invitation
+          </h2>
 
-  <select
-    value={inviteDepartment}
-    onChange={(e) => setInviteDepartment(e.target.value)}
-    className="mb-4 w-full rounded-lg border p-3"
-  >
-    <option value="">Select Department</option>
+          <input
+            type="email"
+            placeholder="Enter User Email"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            className="mb-4 w-full rounded-lg border p-3"
+          />
 
-    {departments.map((dept) => (
-      <option key={dept.id} value={dept.name}>
-        {dept.name}
-      </option>
-    ))}
+          <select
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            className="mb-4 w-full rounded-lg border p-3"
+          >
+            <option value="admin">Admin</option>
+            <option value="handler">Handler</option>
+            <option value="super_admin">Super Admin</option>
+          </select>
 
-  </select>
+          <select
+            value={inviteDepartment}
+            onChange={(e) => setInviteDepartment(e.target.value)}
+            className="mb-4 w-full rounded-lg border p-3"
+          >
+            <option value="">Select Department</option>
 
-  <button
-    onClick={sendInvitation}
-    className="rounded-lg bg-green-700 px-6 py-3 text-white hover:bg-green-800"
-  >
-    Send Invitation
-  </button>
+            {departments.map((dept) => (
+              <option key={dept.id} value={dept.name}>
+                {dept.name}
+              </option>
+            ))}
 
-</div>
-        <div className="mb-6 flex items-center justify-between">
+          </select>
 
-          <div>
-
-            <h1 className="text-3xl font-bold text-green-700">
-              User Management
-            </h1>
-
-            <p className="mt-2 text-gray-600">
-              Manage portal users
-            </p>
-
-          </div>
+          <button
+            onClick={sendInvitation}
+            className="rounded-lg bg-green-700 px-6 py-3 text-white hover:bg-green-800"
+          >
+            Send Invitation
+          </button>
 
         </div>
 
+        {/* Header */}
+
+        <div className="mb-6">
+
+          <h1 className="text-3xl font-bold text-green-700">
+            User Management
+          </h1>
+
+          <p className="mt-2 text-gray-600">
+            Manage Portal Users
+          </p>
+
+        </div>
+
+        {/* Search */}
+
         <input
           type="text"
-          placeholder="Search by name, email or phone..."
+          placeholder="Search by Name, Email, Phone or Role..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="mb-6 w-full rounded-lg border p-3"
@@ -298,18 +314,12 @@ async function removeRole(userId: string) {
               <tr>
 
                 <th className="p-3 text-left">Name</th>
-
                 <th className="p-3 text-left">Email</th>
-
                 <th className="p-3 text-left">Phone</th>
-
                 <th className="p-3 text-left">Role</th>
-
                 <th className="p-3 text-left">Department</th>
-
                 <th className="p-3 text-left">Status</th>
-
-                <th className="p-3 text-center">Action</th>
+                <th className="p-3 text-center">Actions</th>
 
               </tr>
 
@@ -318,12 +328,10 @@ async function removeRole(userId: string) {
             <tbody>
 
               {filteredUsers.map((user) => (
-
-                <tr
+                                <tr
                   key={user.id}
                   className="border-b hover:bg-gray-50"
                 >
-
                   <td className="p-3">
                     {user.full_name || "-"}
                   </td>
@@ -345,37 +353,59 @@ async function removeRole(userId: string) {
                   </td>
 
                   <td className="p-3">
-
                     {user.is_active ? (
-
                       <span className="rounded bg-green-100 px-3 py-1 text-sm font-semibold text-green-700">
                         Active
                       </span>
-
                     ) : (
-
                       <span className="rounded bg-red-100 px-3 py-1 text-sm font-semibold text-red-700">
                         Disabled
                       </span>
-
                     )}
-
                   </td>
 
-                  <td className="p-3 text-center">
+                  <td className="p-3">
 
-                    <button
-                      onClick={() => {
-                        setSelectedUser(user);
-                        setSelectedRole(user.role);
-                        setSelectedDepartment(user.department || "");
-                        setShowModal(true);
-                      }}
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-                    >
-                      Assign Role
-                    </button>
-                    
+                    <div className="flex flex-wrap gap-2">
+
+                      <button
+                        onClick={() => {
+                          setSelectedUser(user);
+                          setSelectedRole(user.role);
+                          setSelectedDepartment(user.department || "");
+                          setShowModal(true);
+                        }}
+                        className="rounded bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700"
+                      >
+                        Assign
+                      </button>
+
+                      <button
+                        onClick={() => removeRole(user.id)}
+                        className="rounded bg-yellow-500 px-3 py-1 text-sm text-white hover:bg-yellow-600"
+                      >
+                        Remove Role
+                      </button>
+
+                      <button
+                        onClick={() => toggleUserStatus(user)}
+                        className={`rounded px-3 py-1 text-sm text-white ${
+                          user.is_active
+                            ? "bg-orange-600 hover:bg-orange-700"
+                            : "bg-green-600 hover:bg-green-700"
+                        }`}
+                      >
+                        {user.is_active ? "Disable" : "Enable"}
+                      </button>
+
+                      <button
+                        onClick={() => deleteUser(user.id)}
+                        className="rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-700"
+                      >
+                        Delete
+                      </button>
+
+                    </div>
 
                   </td>
 
@@ -388,8 +418,9 @@ async function removeRole(userId: string) {
           </table>
 
         )}
+
       </div>
-      {showModal && (
+            {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
 
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
@@ -465,7 +496,6 @@ async function removeRole(userId: string) {
 
         </div>
       )}
-
     </>
   );
 }
